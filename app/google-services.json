@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "107311994216",
+    "project_id": "carsavesure",
+    "storage_bucket": "carsavesure.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:107311994216:android:70b51b89374f6d10e572dd",
+        "android_client_info": {
+          "package_name": "com.cibertec.cochera"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDCyV-z67WHWGGRGcxg-gIAL113rTNSubk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

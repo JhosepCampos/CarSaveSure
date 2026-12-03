@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://android.com">
+    <style name="Theme.CarSaveSure" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#2885DE</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#207BD3</item>
+    </style>
+</resources>
