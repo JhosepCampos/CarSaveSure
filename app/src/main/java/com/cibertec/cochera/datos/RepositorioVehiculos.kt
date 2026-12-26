@@ -7,6 +7,8 @@ import com.cibertec.cochera.modelo.SolicitudVinculacionModelo
 import com.cibertec.cochera.modelo.VehiculoModelo
 import com.cibertec.cochera.utilidades.RedUtilidad
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -15,6 +17,67 @@ class RepositorioVehiculos(
     private val vehiculoDao: VehiculoDao,
     private val firebaseServicio: FirebaseServicio
 ) {
+    private val syncMutex = Mutex()
+
+    /**
+     * Sube todas las eliminaciones, vehículos, movimientos y solicitudes creados o modificados offline.
+     * Protegido con Mutex para evitar envíos duplicados entre sync automático y manual.
+     */
+    suspend fun sincronizarPendientes(): ResultadoOperacion<Int> = withContext(Dispatchers.IO) {
+        if (!RedUtilidad.hayConexionInternet(context)) {
+            return@withContext ResultadoOperacion.Error("Sin conexión a internet")
+        }
+
+        syncMutex.withLock {
+            var totalSincronizados = 0
+            try {
+                // 1. Procesar eliminaciones encoladas antes de descargar datos remotos
+                val movsEliminados = vehiculoDao.listarEliminacionesPendientes(VehiculoDao.COLECCION_MOVIMIENTOS)
+                for (id in movsEliminados) {
+                    firebaseServicio.eliminarMovimientoFirestore(id)
+                    vehiculoDao.confirmarEliminacionSincronizada(id, VehiculoDao.COLECCION_MOVIMIENTOS)
+                    totalSincronizados++
+                }
+
+                val solsEliminadas = vehiculoDao.listarEliminacionesPendientes(VehiculoDao.COLECCION_SOLICITUDES)
+                for (id in solsEliminadas) {
+                    firebaseServicio.eliminarSolicitudFirestore(id)
+                    vehiculoDao.confirmarEliminacionSincronizada(id, VehiculoDao.COLECCION_SOLICITUDES)
+                    totalSincronizados++
+                }
+
+                // 2. Subir vehículos pendientes
+                val vehiculosPendientes = vehiculoDao.listarVehiculosPendientesSync()
+                for (veh in vehiculosPendientes) {
+                    firebaseServicio.sincronizarVehiculoPadron(veh)
+                    vehiculoDao.marcarVehiculoSincronizado(veh.id)
+                    totalSincronizados++
+                }
+
+                // 3. Subir movimientos pendientes (Noche, Día, Vuelta, ediciones, cobros)
+                val movimientosPendientes = vehiculoDao.listarMovimientosPendientesSync()
+                for (mov in movimientosPendientes) {
+                    firebaseServicio.sincronizarMovimientoFirestore(mov)
+                    vehiculoDao.marcarMovimientoSincronizado(mov.id)
+                    totalSincronizados++
+                }
+
+                // 4. Subir solicitudes pendientes
+                val solicitudesPendientes = vehiculoDao.listarSolicitudesPendientesSync()
+                for (sol in solicitudesPendientes) {
+                    firebaseServicio.sincronizarSolicitud(sol)
+                    vehiculoDao.marcarSolicitudSincronizada(sol.id)
+                    totalSincronizados++
+                }
+
+                ResultadoOperacion.Exito(totalSincronizados)
+            } catch (e: Exception) {
+                ResultadoOperacion.Error("Error durante la sincronización: ${e.localizedMessage}", e)
+            }
+        }
+    }
+
+    fun contarPendientesSync(): Int = vehiculoDao.contarPendientesSync()
 
     // --- Padrón de Vehículos ---
     suspend fun registrarVehiculoPadron(vehiculo: VehiculoModelo): ResultadoOperacion<Unit> = withContext(Dispatchers.IO) {
@@ -26,10 +89,13 @@ class RepositorioVehiculos(
                 placa = vehiculo.placa.trim().uppercase(),
                 clienteEmail = vehiculo.clienteEmail.trim().lowercase()
             )
-            vehiculoDao.insertarOActualizarVehiculo(normalizado)
+            // Guarda siempre primero en SQLite marcado como pendiente (0)
+            vehiculoDao.insertarOActualizarVehiculo(normalizado, sincronizado = false)
+
             if (RedUtilidad.hayConexionInternet(context)) {
                 try {
                     firebaseServicio.sincronizarVehiculoPadron(normalizado)
+                    vehiculoDao.marcarVehiculoSincronizado(idFinal)
                 } catch (_: Exception) {}
             }
             ResultadoOperacion.Exito(Unit)
@@ -48,9 +114,10 @@ class RepositorioVehiculos(
 
     suspend fun listarTodosLosVehiculos(): List<VehiculoModelo> = withContext(Dispatchers.IO) {
         if (RedUtilidad.hayConexionInternet(context)) {
+            sincronizarPendientes()
             try {
                 val remotos = firebaseServicio.obtenerVehiculosPadron()
-                remotos.forEach { vehiculoDao.insertarOActualizarVehiculo(it) }
+                vehiculoDao.insertarVehiculosDesdeNube(remotos)
             } catch (_: Exception) {}
         }
         vehiculoDao.listarTodosLosVehiculos()
@@ -62,10 +129,11 @@ class RepositorioVehiculos(
                 ?: vehiculoDao.obtenerVehiculoPorPlaca(vehiculoId)
             if (veh != null) {
                 val desvinculado = veh.copy(clienteEmail = "")
-                vehiculoDao.insertarOActualizarVehiculo(desvinculado)
+                vehiculoDao.insertarOActualizarVehiculo(desvinculado, sincronizado = false)
                 if (RedUtilidad.hayConexionInternet(context)) {
                     try {
                         firebaseServicio.sincronizarVehiculoPadron(desvinculado)
+                        vehiculoDao.marcarVehiculoSincronizado(desvinculado.id)
                     } catch (_: Exception) {}
                 }
             }
@@ -78,10 +146,11 @@ class RepositorioVehiculos(
     // --- Solicitudes de Vinculación ---
     suspend fun enviarSolicitudVinculacion(sol: SolicitudVinculacionModelo): ResultadoOperacion<Unit> = withContext(Dispatchers.IO) {
         try {
-            vehiculoDao.insertarOActualizarSolicitud(sol)
+            vehiculoDao.insertarOActualizarSolicitud(sol, sincronizado = false)
             if (RedUtilidad.hayConexionInternet(context)) {
                 try {
                     firebaseServicio.sincronizarSolicitud(sol)
+                    vehiculoDao.marcarSolicitudSincronizada(sol.id)
                 } catch (_: Exception) {}
             }
             ResultadoOperacion.Exito(Unit)
@@ -92,9 +161,10 @@ class RepositorioVehiculos(
 
     suspend fun obtenerSolicitudes(): List<SolicitudVinculacionModelo> = withContext(Dispatchers.IO) {
         if (RedUtilidad.hayConexionInternet(context)) {
+            sincronizarPendientes()
             try {
                 val remotas = firebaseServicio.obtenerSolicitudesFirestore()
-                remotas.forEach { vehiculoDao.insertarOActualizarSolicitud(it) }
+                vehiculoDao.insertarSolicitudesDesdeNube(remotas)
             } catch (_: Exception) {}
         }
         vehiculoDao.listarSolicitudes()
@@ -102,9 +172,11 @@ class RepositorioVehiculos(
 
     suspend fun eliminarSolicitud(id: String) = withContext(Dispatchers.IO) {
         vehiculoDao.eliminarSolicitud(id)
+        vehiculoDao.encolarEliminacion(id, VehiculoDao.COLECCION_SOLICITUDES)
         if (RedUtilidad.hayConexionInternet(context)) {
             try {
                 firebaseServicio.eliminarSolicitudFirestore(id)
+                vehiculoDao.confirmarEliminacionSincronizada(id, VehiculoDao.COLECCION_SOLICITUDES)
             } catch (_: Exception) {}
         }
     }
@@ -113,12 +185,13 @@ class RepositorioVehiculos(
     suspend fun obtenerMovimientos(): ResultadoOperacion<List<RegistroMovimientoModelo>> = withContext(Dispatchers.IO) {
         try {
             if (RedUtilidad.hayConexionInternet(context)) {
+                sincronizarPendientes()
                 try {
                     val remotos = firebaseServicio.obtenerMovimientosFirestore()
-                    remotos.forEach { vehiculoDao.insertarOActualizarMovimiento(it) }
-                    return@withContext ResultadoOperacion.Exito(remotos)
+                    vehiculoDao.insertarMovimientosDesdeNube(remotos)
                 } catch (_: Exception) {}
             }
+            // Devuelve siempre la fuente SQLite consolidada (nube + pendientes locales)
             val locales = vehiculoDao.listarMovimientos()
             ResultadoOperacion.Exito(locales)
         } catch (e: Exception) {
@@ -139,11 +212,13 @@ class RepositorioVehiculos(
                 placa = mov.placa.trim().uppercase()
             )
 
-            vehiculoDao.insertarOActualizarMovimiento(movNormalizado)
+            // Persistencia inmediata en SQLite (pendiente = 0) para sobrevivir cierre de app offline
+            vehiculoDao.insertarOActualizarMovimiento(movNormalizado, sincronizado = false)
 
             if (RedUtilidad.hayConexionInternet(context)) {
                 try {
                     firebaseServicio.sincronizarMovimientoFirestore(movNormalizado)
+                    vehiculoDao.marcarMovimientoSincronizado(idFinal)
                 } catch (_: Exception) {}
             }
             ResultadoOperacion.Exito(Unit)
@@ -155,9 +230,11 @@ class RepositorioVehiculos(
     suspend fun eliminarMovimiento(id: String): ResultadoOperacion<Unit> = withContext(Dispatchers.IO) {
         try {
             vehiculoDao.eliminarMovimiento(id)
+            vehiculoDao.encolarEliminacion(id, VehiculoDao.COLECCION_MOVIMIENTOS)
             if (RedUtilidad.hayConexionInternet(context)) {
                 try {
                     firebaseServicio.eliminarMovimientoFirestore(id)
+                    vehiculoDao.confirmarEliminacionSincronizada(id, VehiculoDao.COLECCION_MOVIMIENTOS)
                 } catch (_: Exception) {}
             }
             ResultadoOperacion.Exito(Unit)

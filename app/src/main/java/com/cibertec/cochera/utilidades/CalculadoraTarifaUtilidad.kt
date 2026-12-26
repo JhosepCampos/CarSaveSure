@@ -4,6 +4,7 @@ import com.cibertec.cochera.modelo.ModalidadTarifa
 import com.cibertec.cochera.modelo.TarifaModelo
 import com.cibertec.cochera.modelo.VehiculoModelo
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -13,6 +14,14 @@ object CalculadoraTarifaUtilidad {
         if (timestamp == null || timestamp <= 0) return "--/--/---- --:--"
         val formato = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         return formato.format(Date(timestamp))
+    }
+
+    /** Verifica si dos instantes de tiempo pertenecen exactamente al mismo día calendario local. */
+    fun esMismoDia(timestampA: Long, timestampB: Long): Boolean {
+        val calA = Calendar.getInstance().apply { timeInMillis = timestampA }
+        val calB = Calendar.getInstance().apply { timeInMillis = timestampB }
+        return calA.get(Calendar.YEAR) == calB.get(Calendar.YEAR) &&
+            calA.get(Calendar.DAY_OF_YEAR) == calB.get(Calendar.DAY_OF_YEAR)
     }
 
     fun calcularMontoParaVehiculo(

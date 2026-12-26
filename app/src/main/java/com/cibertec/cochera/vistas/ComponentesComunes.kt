@@ -1,6 +1,8 @@
 package com.cibertec.cochera.vistas
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -8,10 +10,12 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,6 +24,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.cibertec.cochera.R
 import com.cibertec.cochera.modelo.EstadoPago
 import com.cibertec.cochera.modelo.EstadoRegistro
@@ -68,6 +74,7 @@ fun TarjetaMovimiento(
     movimiento: RegistroMovimientoModelo,
     usuario: UsuarioModelo?,
     alCobrarOSalida: () -> Unit,
+    alEditarEntrada: (() -> Unit)? = null,
     alEliminar: () -> Unit
 ) {
     val esActivo = movimiento.estadoRegistro.equals(EstadoRegistro.ACTIVO.name, ignoreCase = true)
@@ -89,7 +96,12 @@ fun TarjetaMovimiento(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                ) {
                     Icon(
                         imageVector = iconoVehiculo,
                         contentDescription = movimiento.tipoVehiculo,
@@ -111,7 +123,10 @@ fun TarjetaMovimiento(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     BadgeEstado(
                         texto = if (esActivo) "En Cochera" else "Salida",
                         colorFondo = if (esActivo) VerdeExitoFondo else BordeGris,
@@ -185,12 +200,76 @@ fun TarjetaMovimiento(
                         )
                     }
 
+                    if (alEditarEntrada != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        IconButton(onClick = alEditarEntrada) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = "Editar entrada",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
                     if (usuario.esAdmin()) {
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         IconButton(onClick = alEliminar) {
                             Icon(Icons.Default.Delete, contentDescription = "Eliminar", tint = RojoAlerta)
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Overlay modal de carga que bloquea interacciones táctiles y botón atrás en toda la app
+ * mientras una operación asincrónica está en curso.
+ */
+@Composable
+fun OverlayCargandoBloqueante(
+    visible: Boolean,
+    mensaje: String = stringResource(R.string.cargando_procesando)
+) {
+    if (!visible) return
+
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.45f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = SuperficieClaro),
+                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Text(
+                        text = mensaje,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextoOscuro
+                    )
                 }
             }
         }
@@ -208,7 +287,9 @@ fun BadgeEstado(texto: String, colorFondo: Color, colorTexto: Color) {
         Text(
             text = texto,
             color = colorTexto,
-            style = MaterialTheme.typography.labelSmall
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

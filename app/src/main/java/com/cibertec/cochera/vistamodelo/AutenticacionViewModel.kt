@@ -3,7 +3,10 @@ package com.cibertec.cochera.vistamodelo
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.cibertec.cochera.R
+import com.cibertec.cochera.datos.BaseDatosLocalHelper
 import com.cibertec.cochera.datos.FirebaseServicio
+import com.cibertec.cochera.datos.UsuarioDao
 import com.cibertec.cochera.modelo.ResultadoOperacion
 import com.cibertec.cochera.modelo.RolUsuario
 import com.cibertec.cochera.modelo.UsuarioModelo
@@ -23,6 +26,8 @@ class AutenticacionViewModel(
     application: Application
 ) : AndroidViewModel(application) {
 
+    private val dbHelper: BaseDatosLocalHelper by lazy { BaseDatosLocalHelper(getApplication()) }
+    private val usuarioDao: UsuarioDao by lazy { UsuarioDao(dbHelper) }
     private val firebaseServicio: FirebaseServicio by lazy { FirebaseServicio() }
 
     private val _estadoUI = MutableStateFlow(AuthEstadoUI())
@@ -35,37 +40,39 @@ class AutenticacionViewModel(
     private fun verificarSesionExistente() {
         try {
             val user = firebaseServicio.usuarioActual
+            val sesionLocal = usuarioDao.obtenerSesionGuardada()
+
+            // Solo habilita el acceso offline si el usuario ya contaba con una sesión iniciada previamente
             if (user != null) {
                 viewModelScope.launch {
                     val modelo = if (RedUtilidad.hayConexionInternet(getApplication())) {
                         try {
-                            firebaseServicio.obtenerUsuarioActualModelo() ?: UsuarioModelo(
-                                uid = user.uid,
-                                email = user.email ?: "",
-                                nombre = user.displayName ?: "Usuario",
-                                rol = RolUsuario.TRABAJADOR.name
-                            )
+                            val remoto = firebaseServicio.obtenerUsuarioActualModelo()
+                            if (remoto != null) {
+                                usuarioDao.guardarSesion(remoto)
+                                remoto
+                            } else {
+                                sesionLocal ?: UsuarioModelo(
+                                    uid = user.uid,
+                                    email = user.email ?: "",
+                                    nombre = user.displayName ?: "Usuario",
+                                    rol = RolUsuario.CLIENTE.name
+                                )
+                            }
                         } catch (_: Exception) {
-                            UsuarioModelo(
-                                uid = user.uid,
-                                email = user.email ?: "",
-                                nombre = "Usuario (Local)",
-                                rol = RolUsuario.TRABAJADOR.name
-                            )
+                            sesionLocal
                         }
                     } else {
-                        UsuarioModelo(
-                            uid = user.uid,
-                            email = user.email ?: "",
-                            nombre = "Modo Offline",
-                            rol = RolUsuario.TRABAJADOR.name
+                        sesionLocal
+                    }
+
+                    if (modelo != null) {
+                        _estadoUI.value = AuthEstadoUI(
+                            resultado = ResultadoOperacion.Exito(modelo),
+                            usuario = modelo,
+                            sesionActiva = true
                         )
                     }
-                    _estadoUI.value = AuthEstadoUI(
-                        resultado = ResultadoOperacion.Exito(modelo),
-                        usuario = modelo,
-                        sesionActiva = true
-                    )
                 }
             }
         } catch (_: Exception) {}
@@ -79,20 +86,13 @@ class AutenticacionViewModel(
             return
         }
 
+        val app = getApplication<Application>()
         viewModelScope.launch {
             _estadoUI.value = _estadoUI.value.copy(resultado = ResultadoOperacion.Cargando)
             try {
-                if (!RedUtilidad.hayConexionInternet(getApplication())) {
-                    val usuarioOffline = UsuarioModelo(
-                        uid = "offline_user",
-                        nombre = "Operador Local",
-                        email = email.trim(),
-                        rol = RolUsuario.TRABAJADOR.name
-                    )
-                    _estadoUI.value = AuthEstadoUI(
-                        resultado = ResultadoOperacion.Exito(usuarioOffline),
-                        usuario = usuarioOffline,
-                        sesionActiva = true
+                if (!RedUtilidad.hayConexionInternet(app)) {
+                    _estadoUI.value = _estadoUI.value.copy(
+                        resultado = ResultadoOperacion.Error(app.getString(R.string.error_internet_login))
                     )
                     return@launch
                 }
@@ -101,9 +101,12 @@ class AutenticacionViewModel(
                 val usuarioModelo = firebaseServicio.obtenerUsuarioActualModelo() ?: UsuarioModelo(
                     uid = firebaseServicio.usuarioActual?.uid ?: "",
                     email = email.trim(),
-                    nombre = "Usuario",
+                    nombre = firebaseServicio.usuarioActual?.displayName ?: "Usuario",
                     rol = RolUsuario.CLIENTE.name
                 )
+
+                // Guarda la sesión en SQLite para permitir trabajo offline posterior
+                usuarioDao.guardarSesion(usuarioModelo)
 
                 _estadoUI.value = AuthEstadoUI(
                     resultado = ResultadoOperacion.Exito(usuarioModelo),
@@ -137,6 +140,8 @@ class AutenticacionViewModel(
                 }
 
                 val nuevoUsuario = firebaseServicio.registrarUsuario(nombre.trim(), email.trim(), clave.trim())
+                usuarioDao.guardarSesion(nuevoUsuario)
+
                 _estadoUI.value = AuthEstadoUI(
                     resultado = ResultadoOperacion.Exito(nuevoUsuario),
                     usuario = nuevoUsuario,
@@ -153,6 +158,7 @@ class AutenticacionViewModel(
     fun cerrarSesion() {
         try {
             firebaseServicio.cerrarSesion()
+            usuarioDao.limpiarSesion()
         } catch (_: Exception) {}
         _estadoUI.value = AuthEstadoUI(sesionActiva = false, usuario = null)
     }

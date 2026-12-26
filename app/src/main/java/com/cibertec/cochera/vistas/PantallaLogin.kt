@@ -77,18 +77,16 @@ fun PantallaLogin(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            if (estadoAuth.resultado is ResultadoOperacion.Cargando) {
-                CircularProgressIndicator()
-            } else {
-                Button(
-                    onClick = { authViewModel.iniciarSesion(email, password) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Iniciar Sesión", fontWeight = FontWeight.Bold)
-                }
+            val cargando = estadoAuth.resultado is ResultadoOperacion.Cargando
+            Button(
+                onClick = { authViewModel.iniciarSesion(email, password) },
+                enabled = !cargando,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Iniciar Sesión", fontWeight = FontWeight.Bold)
             }
 
             if (estadoAuth.resultado is ResultadoOperacion.Error) {
@@ -107,5 +105,7 @@ fun PantallaLogin(
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estadoAuth.resultado is ResultadoOperacion.Cargando)
 }
 

@@ -10,6 +10,9 @@ sealed class RutasNavegacion(val ruta: String) {
         fun crearRuta(vehiculoId: String) = "calendario_vehiculo/$vehiculoId"
     }
     object FormularioVehiculo : RutasNavegacion("formulario_vehiculo")
+    object EditarVehiculo : RutasNavegacion("editar_vehiculo/{vehiculoId}") {
+        fun crearRuta(vehiculoId: String) = "editar_vehiculo/$vehiculoId"
+    }
     object ContabilidadLista : RutasNavegacion("contabilidad_lista")
     object ContabilidadVehiculo : RutasNavegacion("contabilidad_vehiculo/{vehiculoId}") {
         fun crearRuta(vehiculoId: String) = "contabilidad_vehiculo/$vehiculoId"

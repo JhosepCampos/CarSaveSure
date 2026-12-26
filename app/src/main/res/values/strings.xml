@@ -1,6 +1,7 @@
 <resources>
     <string name="app_name">CarSaveSure</string>
     <string name="titulo_registrar_vehiculo">Registrar Nuevo Vehículo</string>
+    <string name="titulo_editar_vehiculo">Editar Vehículo</string>
     <string name="subtitulo_padron_vehiculos">Padrón de Vehículos</string>
     <string name="descripcion_padron_vehiculos">Registra el vehículo una sola vez. Los turnos de cada día se anotan desde su calendario.</string>
     <string name="campo_nombre_propietario_obligatorio">Nombre del Propietario *</string>
@@ -8,6 +9,7 @@
     <string name="campo_tipo_vehiculo">Tipo de Vehículo</string>
     <string name="campo_correo_cliente_opcional">Correo del Cliente (Opcional)</string>
     <string name="boton_registrar_vehiculo">Registrar Vehículo</string>
+    <string name="boton_guardar_cambios">Guardar Cambios</string>
     <string name="vehiculo_sin_placa">Sin placa</string>
     <string name="label_propietario">Propietario: %1$s</string>
     <string name="error_nombre_propietario_obligatorio">El nombre del propietario es obligatorio</string>
@@ -18,4 +20,14 @@
     <string name="error_placa_otro_cliente">Esta placa ya pertenece a otro cliente.</string>
     <string name="exito_solicitud_enviada">Solicitud enviada para la placa %1$s. Espera a que el trabajador la confirme.</string>
     <string name="buscar_vehiculo_placeholder">Buscar por placa o propietario</string>
+    <string name="cargando_procesando">Cargando, por favor espera…</string>
+    <string name="error_solo_admin_fecha">Solo el administrador puede registrar entradas en fechas anteriores o posteriores a hoy.</string>
+    <string name="error_vehiculo_desactivado">Este vehículo está desactivado. Un administrador debe reactivarlo para registrar nuevos turnos.</string>
+    <string name="estado_activo">Activo</string>
+    <string name="estado_inactivo">Desactivado</string>
+    <string name="error_internet_login">Se requiere conexión a internet para iniciar sesión.</string>
+    <string name="accion_sincronizar">Sincronizar datos</string>
+    <string name="sync_exitosa">Datos sincronizados correctamente con la nube.</string>
+    <string name="sync_sin_internet">Sin internet. Tus registros locales están guardados y se sincronizarán al reconectar.</string>
+    <string name="banner_pendientes_sync">Tienes %1$d cambio(s) pendiente(s) por sincronizar.</string>
 </resources>

@@ -6,13 +6,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,12 +41,14 @@ fun PantallaListaVehiculos(
     usuario: UsuarioModelo?,
     viewModel: VehiculosViewModel,
     alIrACalendarioVehiculo: (String) -> Unit,
+    alEditarVehiculo: (String) -> Unit = {},
     alVolver: () -> Unit
 ) {
     val estado by viewModel.estadoUI.collectAsState()
     var dialogoAsociarVisible by remember { mutableStateOf(false) }
     var placaParaAsociar by remember { mutableStateOf("") }
     var mensajeAsociacion by remember { mutableStateOf<String?>(null) }
+    var vehiculoParaCambiarEstado by remember { mutableStateOf<VehiculoModelo?>(null) }
 
     LaunchedEffect(usuario) {
         viewModel.establecerUsuarioActual(usuario)
@@ -153,20 +160,8 @@ fun PantallaListaVehiculos(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            if (estado.estaCargando) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            // Listado de Vehículos
-            if (estado.estaCargando && estado.vehiculosFiltrados.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize().padding(bottom = 60.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (estado.vehiculosFiltrados.isEmpty()) {
+            // Listado de Vehículos (el bloqueo visual lo maneja OverlayCargandoBloqueante)
+            if (estado.vehiculosFiltrados.isEmpty() && !estado.estaCargando) {
                 Box(
                     modifier = Modifier.fillMaxSize().padding(bottom = 60.dp),
                     contentAlignment = Alignment.Center
@@ -207,6 +202,8 @@ fun PantallaListaVehiculos(
                             vehiculo = vehiculo,
                             usuario = usuario,
                             onClick = { alIrACalendarioVehiculo(claveVehiculo) },
+                            onEditar = { alEditarVehiculo(claveVehiculo) },
+                            onCambiarEstadoActivo = { vehiculoParaCambiarEstado = vehiculo },
                             onDesvincular = {
                                 if (usuario?.email != null) {
                                     viewModel.desasociarVehiculo(claveVehiculo, usuario.email)
@@ -276,6 +273,54 @@ fun PantallaListaVehiculos(
             }
         )
     }
+
+    // Confirmación para desactivar o reactivar vehículo (solo Admin)
+    if (vehiculoParaCambiarEstado != null) {
+        val veh = vehiculoParaCambiarEstado!!
+        val seVaADesactivar = veh.activo
+        AlertDialog(
+            onDismissRequest = { vehiculoParaCambiarEstado = null },
+            title = {
+                Text(
+                    text = if (seVaADesactivar) "Desactivar Vehículo" else "Reactivar Vehículo",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = if (seVaADesactivar) {
+                        "¿Deseas desactivar a ${veh.identificadorVisible()}? Seguirá visible en el padrón con ícono rojo y no permitirá registrar nuevos turnos hasta reactivarlo."
+                    } else {
+                        "¿Deseas reactivar a ${veh.identificadorVisible()}? Volverá a mostrarse con ícono verde y permitirá nuevos registros."
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.cambiarEstadoActivoVehiculo(
+                            vehiculoId = veh.id.ifBlank { veh.placa },
+                            nuevoEstado = !veh.activo,
+                            usuario = usuario
+                        )
+                        vehiculoParaCambiarEstado = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (seVaADesactivar) RojoAlerta else VerdeExito
+                    )
+                ) {
+                    Text(if (seVaADesactivar) "Desactivar" else "Reactivar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { vehiculoParaCambiarEstado = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    OverlayCargandoBloqueante(visible = estado.estaCargando)
 }
 
 @Composable
@@ -332,6 +377,8 @@ fun TarjetaVehiculoPadron(
     vehiculo: VehiculoModelo,
     usuario: UsuarioModelo?,
     onClick: () -> Unit,
+    onEditar: () -> Unit = {},
+    onCambiarEstadoActivo: () -> Unit = {},
     onDesvincular: () -> Unit
 ) {
     val icono = iconoParaTipoVehiculo(vehiculo.tipoVehiculo)
@@ -352,20 +399,36 @@ fun TarjetaVehiculoPadron(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Icon(
                     imageVector = icono,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (vehiculo.activo) MaterialTheme.colorScheme.primary else RojoAlerta,
                     modifier = Modifier.size(32.dp)
                 )
-                Spacer(modifier = Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f, fill = false)) {
-                    Text(
-                        text = vehiculo.identificadorVisible(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = vehiculo.identificadorVisible(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (vehiculo.activo) Icons.Default.CheckCircle else Icons.Default.Cancel,
+                            contentDescription = stringResource(
+                                if (vehiculo.activo) R.string.estado_activo else R.string.estado_inactivo
+                            ),
+                            tint = if (vehiculo.activo) VerdeExito else RojoAlerta,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     if (vehiculo.placa.isNotBlank() && vehiculo.nombrePropietario.isNotBlank()) {
                         Text(
                             text = stringResource(R.string.label_propietario, vehiculo.nombrePropietario),
@@ -390,6 +453,23 @@ fun TarjetaVehiculoPadron(
                         contentDescription = "Ver Calendario",
                         tint = MaterialTheme.colorScheme.primary
                     )
+                }
+
+                if (usuario != null && usuario.esAdmin()) {
+                    IconButton(onClick = onEditar) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Editar vehículo",
+                            tint = AzulSecundario
+                        )
+                    }
+                    IconButton(onClick = onCambiarEstadoActivo) {
+                        Icon(
+                            imageVector = if (vehiculo.activo) Icons.Default.Block else Icons.Default.Restore,
+                            contentDescription = if (vehiculo.activo) "Desactivar vehículo" else "Reactivar vehículo",
+                            tint = if (vehiculo.activo) RojoAlerta else VerdeExito
+                        )
+                    }
                 }
 
                 if (usuario != null && usuario.esCliente()) {

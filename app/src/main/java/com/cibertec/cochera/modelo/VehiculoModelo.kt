@@ -10,6 +10,7 @@ data class VehiculoModelo(
     val precioDiaEspecial: Double? = null,
     val precioVueltaEspecial: Double? = null,
     val clienteEmail: String = "",
+    val activo: Boolean = true,
     val fechaRegistro: Long = System.currentTimeMillis()
 ) {
     /** Texto principal para mostrar en listas y títulos (prioriza placa si existe, si no propietario). */
@@ -35,6 +36,7 @@ data class VehiculoModelo(
         "precioDiaEspecial" to precioDiaEspecial,
         "precioVueltaEspecial" to precioVueltaEspecial,
         "clienteEmail" to clienteEmail.trim().lowercase(),
+        "activo" to activo,
         "fechaRegistro" to fechaRegistro
     )
 }

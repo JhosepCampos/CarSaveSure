@@ -86,6 +86,7 @@ class FirebaseServicio {
                     precioDiaEspecial = doc.getDouble("precioDiaEspecial"),
                     precioVueltaEspecial = doc.getDouble("precioVueltaEspecial"),
                     clienteEmail = doc.getString("clienteEmail") ?: "",
+                    activo = doc.getBoolean("activo") ?: true,
                     fechaRegistro = doc.getLong("fechaRegistro") ?: 0L
                 )
             } catch (_: Exception) {

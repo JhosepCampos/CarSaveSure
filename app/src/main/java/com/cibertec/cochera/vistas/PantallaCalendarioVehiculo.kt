@@ -48,9 +48,17 @@ fun PantallaCalendarioVehiculo(
     var movimientoParaCobrar by remember { mutableStateOf<RegistroMovimientoModelo?>(null) }
     var dialogoCobroVisible by remember { mutableStateOf(false) }
 
+    var movimientoParaEditar by remember { mutableStateOf<RegistroMovimientoModelo?>(null) }
+    var dialogoEditarEntradaVisible by remember { mutableStateOf(false) }
+
     // Estado para el modal de edición de tarifa especial
     var dialogoTarifaEspecialVisible by remember { mutableStateOf(false) }
     var mensajeTarifaEspecial by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(vehiculoId, usuario) {
+        viewModel.establecerUsuarioActual(usuario)
+        viewModel.cargarDatos(usuario)
+    }
 
     val vehiculoInfo = remember(estado.vehiculosPadron, vehiculoId) {
         estado.vehiculosPadron.firstOrNull {
@@ -125,7 +133,7 @@ fun PantallaCalendarioVehiculo(
                                 color = TextoOscuro
                             )
                         }
-                        if (vehiculoInfo?.usaTarifaEspecial == true && usuario?.esCliente() == false) {
+                        if (vehiculoInfo?.usaTarifaEspecial == true && usuario?.esAdmin() == true) {
                             // Tarifa especial: clickeable para admin/trabajador
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -162,6 +170,23 @@ fun PantallaCalendarioVehiculo(
                     } else {
                         BadgeEstado("Al Día", VerdeExitoFondo, VerdeExito)
                     }
+                }
+            }
+
+            if (vehiculoInfo?.activo == false) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(containerColor = RojoAlertaFondo)
+                ) {
+                    Text(
+                        text = stringResource(R.string.error_vehiculo_desactivado),
+                        color = RojoAlerta,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                 }
             }
 
@@ -210,12 +235,30 @@ fun PantallaCalendarioVehiculo(
         val formatoDiaLargo = SimpleDateFormat("EEEE dd 'de' MMMM, yyyy", Locale("es", "PE"))
         val tituloFecha = formatoDiaLargo.format(diaCal.time).replaceFirstChar { it.uppercase() }
 
-        var modoRegistroRapido by remember { mutableStateOf(false) }
-        var modalidadRapida by remember { mutableStateOf(ModalidadTarifa.NOCHE.name) }
+        val esCamion = vehiculoInfo?.tipoVehiculo.equals(TipoVehiculoModelo.CAMION.valor, ignoreCase = true)
+        val esHoy = CalculadoraTarifaUtilidad.esMismoDia(diaCal.timeInMillis, System.currentTimeMillis())
+        val vehiculoActivo = vehiculoInfo?.activo != false
+        val puedeRegistrarEnEsteDia = usuario != null && !usuario.esCliente() && vehiculoActivo &&
+            (usuario.esAdmin() || esHoy)
 
-        // Previsualización de precio para el turno seleccionado
-        val precioPrevisualizado = remember(modalidadRapida, vehiculoInfo) {
-            CalculadoraTarifaUtilidad.calcularMontoParaVehiculo(modalidadRapida, vehiculoInfo, null)
+        var modoRegistroRapido by remember(diaCal.timeInMillis) { mutableStateOf(false) }
+        var modalidadRapida by remember(diaCal.timeInMillis, esCamion) {
+            mutableStateOf(if (esCamion) ModalidadTarifa.VUELTA.name else ModalidadTarifa.NOCHE.name)
+        }
+
+        val tarifaEstandarActual = remember(estado.tarifasEstandar, vehiculoInfo) {
+            estado.tarifasEstandar.firstOrNull {
+                it.tipoVehiculo.equals(vehiculoInfo?.tipoVehiculo, ignoreCase = true)
+            }
+        }
+
+        // Previsualización de precio para el turno seleccionado usando tarifa especial o estándar vigente
+        val precioPrevisualizado = remember(modalidadRapida, vehiculoInfo, tarifaEstandarActual) {
+            CalculadoraTarifaUtilidad.calcularMontoParaVehiculo(
+                modalidad = modalidadRapida,
+                vehiculo = vehiculoInfo,
+                tarifaEstandar = tarifaEstandarActual
+            )
         }
 
         AlertDialog(
@@ -237,7 +280,21 @@ fun PantallaCalendarioVehiculo(
                         .heightIn(max = 440.dp)
                 ) {
                     if (usuario != null && !usuario.esCliente()) {
-                        if (!modoRegistroRapido) {
+                        if (!vehiculoActivo) {
+                            Text(
+                                text = stringResource(R.string.error_vehiculo_desactivado),
+                                color = RojoAlerta,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else if (!puedeRegistrarEnEsteDia) {
+                            Text(
+                                text = stringResource(R.string.error_solo_admin_fecha),
+                                color = TextoSecundario,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        } else if (!modoRegistroRapido) {
                             OutlinedButton(
                                 onClick = { modoRegistroRapido = true },
                                 modifier = Modifier.fillMaxWidth()
@@ -250,10 +307,10 @@ fun PantallaCalendarioVehiculo(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f))
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    Text("Selecciona el servicio para hoy:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text("Selecciona el servicio:", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        if (!vehiculoInfo?.tipoVehiculo.equals(TipoVehiculoModelo.CAMION.valor, ignoreCase = true)) {
+                                        if (!esCamion) {
                                             FilterChip(
                                                 selected = modalidadRapida == ModalidadTarifa.NOCHE.name,
                                                 onClick = { modalidadRapida = ModalidadTarifa.NOCHE.name },
@@ -275,7 +332,7 @@ fun PantallaCalendarioVehiculo(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
                                         text = "Tarifa a aplicar: S/. ${String.format("%.2f", precioPrevisualizado)} " +
-                                                if (vehiculoInfo?.usaTarifaEspecial == true) "(Precio Especial de este auto)" else "(Tarifa Estándar)",
+                                                if (vehiculoInfo?.usaTarifaEspecial == true) "(Precio Especial)" else "(Tarifa Estándar)",
                                         fontSize = 11.sp,
                                         color = AzulPrimario,
                                         fontWeight = FontWeight.SemiBold
@@ -287,7 +344,8 @@ fun PantallaCalendarioVehiculo(
                                             viewModel.registrarTurnoEnFecha(
                                                 vehiculoId = vehiculoInfo?.id?.ifBlank { vehiculoId } ?: vehiculoId,
                                                 modalidad = modalidadRapida,
-                                                fechaTimestamp = diaCal.timeInMillis
+                                                fechaTimestamp = diaCal.timeInMillis,
+                                                usuario = usuario
                                             )
                                             modoRegistroRapido = false
                                         },
@@ -310,7 +368,7 @@ fun PantallaCalendarioVehiculo(
                         )
                     } else {
                         LazyColumn(modifier = Modifier.fillMaxWidth()) {
-                            items(movimientosDelDia) { mov ->
+                            items(movimientosDelDia, key = { it.id }) { mov ->
                                 TarjetaMovimiento(
                                     movimiento = mov,
                                     usuario = usuario,
@@ -318,6 +376,12 @@ fun PantallaCalendarioVehiculo(
                                         movimientoParaCobrar = mov
                                         dialogoCobroVisible = true
                                     },
+                                    alEditarEntrada = if (usuario != null && !usuario.esCliente()) {
+                                        {
+                                            movimientoParaEditar = mov
+                                            dialogoEditarEntradaVisible = true
+                                        }
+                                    } else null,
                                     alEliminar = { viewModel.eliminarMovimiento(mov.id) }
                                 )
                             }
@@ -499,4 +563,93 @@ fun PantallaCalendarioVehiculo(
             }
         )
     }
+
+    // ===== MODAL EDITAR REGISTRO DE ENTRADA (TRABAJADOR Y ADMIN) =====
+    if (dialogoEditarEntradaVisible && movimientoParaEditar != null) {
+        val mov = movimientoParaEditar!!
+        var modalidadEditada by remember(mov.id) { mutableStateOf(mov.modalidad) }
+        var montoEditado by remember(mov.id) { mutableStateOf(mov.montoCobrado.toString()) }
+        var notaEditada by remember(mov.id) { mutableStateOf(mov.nota) }
+        val esCamion = vehiculoInfo?.tipoVehiculo.equals(TipoVehiculoModelo.CAMION.valor, ignoreCase = true)
+
+        AlertDialog(
+            onDismissRequest = { dialogoEditarEntradaVisible = false },
+            title = {
+                Text(
+                    text = "Editar Registro de Entrada",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    Text(
+                        text = "${mov.placa.ifBlank { tituloIdentificador }} • ${mov.tipoVehiculo}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Modalidad / Turno:", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ModalidadTarifa.entries.forEach { mod ->
+                            if (!esCamion || mod == ModalidadTarifa.VUELTA || mov.modalidad.equals(mod.name, ignoreCase = true)) {
+                                FilterChip(
+                                    selected = modalidadEditada.equals(mod.name, ignoreCase = true),
+                                    onClick = {
+                                        modalidadEditada = mod.name
+                                        montoEditado = viewModel.calcularMontoSugerido(vehiculoInfo, mod.name).toString()
+                                    },
+                                    label = { Text(mod.etiqueta) }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = montoEditado,
+                        onValueChange = { montoEditado = it },
+                        label = { Text("Monto (S/.)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = notaEditada,
+                        onValueChange = { notaEditada = it },
+                        label = { Text("Nota / Observación (Opcional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val montoNum = montoEditado.toDoubleOrNull() ?: mov.montoCobrado
+                        viewModel.editarRegistroEntrada(
+                            movimiento = mov,
+                            nuevaModalidad = modalidadEditada,
+                            nuevoMonto = montoNum,
+                            nuevaNota = notaEditada,
+                            usuario = usuario
+                        )
+                        dialogoEditarEntradaVisible = false
+                    }
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialogoEditarEntradaVisible = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    OverlayCargandoBloqueante(visible = estado.estaCargando)
 }

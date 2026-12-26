@@ -6,20 +6,32 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.AttachMoney
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.ListAlt
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.cibertec.cochera.R
 import com.cibertec.cochera.modelo.UsuarioModelo
+import com.cibertec.cochera.ui.theme.NaranjaPendiente
+import com.cibertec.cochera.ui.theme.NaranjaPendienteFondo
+import com.cibertec.cochera.ui.theme.TextoOscuro
 
 @Composable
 fun PantallaInicio(
     usuario: UsuarioModelo?,
+    estaCargando: Boolean = false,
+    pendientesSync: Int = 0,
+    snackbarHostState: SnackbarHostState = SnackbarHostState(),
+    alSincronizar: () -> Unit = {},
     alNavegarALista: () -> Unit,
     alNavegarARegistroIngreso: () -> Unit,
     alNavegarAContabilidad: () -> Unit,
@@ -29,14 +41,36 @@ fun PantallaInicio(
     Scaffold(
         topBar = {
             TopBarPersonalizada(
-                titulo = "CarSaveSure",
+                titulo = stringResource(R.string.app_name),
                 acciones = {
+                    IconButton(onClick = alSincronizar) {
+                        if (pendientesSync > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge {
+                                        Text(text = pendientesSync.toString())
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Sync,
+                                    contentDescription = stringResource(R.string.accion_sincronizar)
+                                )
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Sync,
+                                contentDescription = stringResource(R.string.accion_sincronizar)
+                            )
+                        }
+                    }
                     IconButton(onClick = alCerrarSesion) {
                         Icon(Icons.AutoMirrored.Filled.ExitToApp, contentDescription = "Cerrar Sesión")
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -62,6 +96,34 @@ fun PantallaInicio(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            if (pendientesSync > 0) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = NaranjaPendienteFondo),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CloudOff,
+                            contentDescription = null,
+                            tint = NaranjaPendiente,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.banner_pendientes_sync, pendientesSync),
+                            fontSize = 12.sp,
+                            color = TextoOscuro,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -117,6 +179,8 @@ fun PantallaInicio(
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estaCargando)
 }
 
 @Composable

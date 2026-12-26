@@ -49,13 +49,52 @@ class TarifasViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Guarda todas las tarifas estándar de forma atómica y recarga la lista sin carreras de corrutinas. */
+    fun guardarTodasLasTarifas(
+        tarifas: List<TarifaModelo>,
+        alTerminar: (Boolean, String) -> Unit
+    ) {
+        viewModelScope.launch {
+            _estadoUI.value = _estadoUI.value.copy(estaCargando = true)
+            val res = repositorioTarifas.guardarTarifas(tarifas)
+            val recarga = repositorioTarifas.obtenerTarifas()
+            val listaActualizada = if (recarga is ResultadoOperacion.Exito) recarga.datos else tarifas
+            _estadoUI.value = _estadoUI.value.copy(
+                tarifas = listaActualizada,
+                operacion = res,
+                estaCargando = false
+            )
+            if (res is ResultadoOperacion.Exito) {
+                alTerminar(true, "Tarifas estándar actualizadas. Se aplicarán a los nuevos registros.")
+            } else {
+                val msg = (res as? ResultadoOperacion.Error)?.mensaje ?: "No se pudieron guardar las tarifas"
+                alTerminar(false, msg)
+            }
+        }
+    }
+
+    /** Sube tarifas estándar guardadas offline sin bloquear la UI si vuelve la conexión. */
+    fun sincronizarPendientesEnSegundoPlano() {
+        viewModelScope.launch {
+            val res = repositorioTarifas.obtenerTarifas()
+            if (res is ResultadoOperacion.Exito) {
+                _estadoUI.value = _estadoUI.value.copy(tarifas = res.datos)
+            }
+        }
+    }
+
     fun actualizarTarifa(tipoVehiculo: String, precioNoche: Double, precioDia: Double, precioVuelta: Double) {
         viewModelScope.launch {
             _estadoUI.value = _estadoUI.value.copy(estaCargando = true)
             val tarifa = TarifaModelo(tipoVehiculo, precioNoche, precioDia, precioVuelta)
             val res = repositorioTarifas.guardarTarifa(tarifa)
-            _estadoUI.value = _estadoUI.value.copy(operacion = res, estaCargando = false)
-            cargarTarifas()
+            val recarga = repositorioTarifas.obtenerTarifas()
+            val listaActualizada = if (recarga is ResultadoOperacion.Exito) recarga.datos else _estadoUI.value.tarifas
+            _estadoUI.value = _estadoUI.value.copy(
+                tarifas = listaActualizada,
+                operacion = res,
+                estaCargando = false
+            )
         }
     }
 }

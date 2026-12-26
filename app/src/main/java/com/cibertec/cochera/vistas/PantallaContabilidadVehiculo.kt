@@ -170,15 +170,7 @@ fun PantallaContabilidadVehiculo(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    if (descargandoReporte) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    } else {
-                        Icon(Icons.Default.Download, contentDescription = null)
-                    }
+                    Icon(Icons.Default.Download, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Descargar Reporte (${filtroSeleccionado.etiqueta}) - CSV",
@@ -224,6 +216,8 @@ fun PantallaContabilidadVehiculo(
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estado.estaCargando || descargandoReporte)
 }
 
 @Composable

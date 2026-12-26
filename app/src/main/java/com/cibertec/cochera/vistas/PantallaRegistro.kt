@@ -78,18 +78,16 @@ fun PantallaRegistro(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            if (estadoAuth.resultado is ResultadoOperacion.Cargando) {
-                CircularProgressIndicator()
-            } else {
-                Button(
-                    onClick = { authViewModel.registrar(nombre, email, password) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text("Registrarse", fontWeight = FontWeight.Bold)
-                }
+            val cargando = estadoAuth.resultado is ResultadoOperacion.Cargando
+            Button(
+                onClick = { authViewModel.registrar(nombre, email, password) },
+                enabled = !cargando,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text("Registrarse", fontWeight = FontWeight.Bold)
             }
 
             if (estadoAuth.resultado is ResultadoOperacion.Error) {
@@ -102,5 +100,7 @@ fun PantallaRegistro(
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estadoAuth.resultado is ResultadoOperacion.Cargando)
 }
 

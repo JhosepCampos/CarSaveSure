@@ -23,10 +23,17 @@ import com.cibertec.cochera.vistamodelo.VehiculosViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantallaFormularioVehiculo(
+    vehiculoId: String? = null,
     viewModel: VehiculosViewModel,
     alGuardarExitoso: () -> Unit,
     alVolver: () -> Unit
 ) {
+    val estado by viewModel.estadoUI.collectAsState()
+    val esEdicion = !vehiculoId.isNullOrBlank()
+    val vehiculoParaEditar = remember(estado.vehiculosPadron, vehiculoId) {
+        if (esEdicion) estado.vehiculosPadron.firstOrNull { it.id == vehiculoId } else null
+    }
+
     var nombrePropietario by remember { mutableStateOf("") }
     var placa by remember { mutableStateOf("") }
     var tipoVehiculo by remember { mutableStateOf(TipoVehiculoModelo.AUTO.valor) }
@@ -39,8 +46,21 @@ fun PantallaFormularioVehiculo(
 
     var emailCliente by remember { mutableStateOf("") }
     var intentoGuardar by remember { mutableStateOf(false) }
+    var datosPrecargados by remember(vehiculoId) { mutableStateOf(false) }
 
-    val estado by viewModel.estadoUI.collectAsState()
+    LaunchedEffect(vehiculoParaEditar) {
+        if (esEdicion && vehiculoParaEditar != null && !datosPrecargados) {
+            nombrePropietario = vehiculoParaEditar.nombrePropietario
+            placa = vehiculoParaEditar.placa
+            tipoVehiculo = vehiculoParaEditar.tipoVehiculo
+            usaTarifaEspecial = vehiculoParaEditar.usaTarifaEspecial
+            nocheEspecial = vehiculoParaEditar.precioNocheEspecial?.toString() ?: ""
+            diaEspecial = vehiculoParaEditar.precioDiaEspecial?.toString() ?: ""
+            vueltaEspecial = vehiculoParaEditar.precioVueltaEspecial?.toString() ?: ""
+            emailCliente = vehiculoParaEditar.clienteEmail
+            datosPrecargados = true
+        }
+    }
 
     LaunchedEffect(estado.operacionEstado, estado.estaCargando) {
         if (intentoGuardar && !estado.estaCargando) {
@@ -57,7 +77,9 @@ fun PantallaFormularioVehiculo(
     Scaffold(
         topBar = {
             TopBarPersonalizada(
-                titulo = stringResource(R.string.titulo_registrar_vehiculo),
+                titulo = stringResource(
+                    if (esEdicion) R.string.titulo_editar_vehiculo else R.string.titulo_registrar_vehiculo
+                ),
                 alVolver = alVolver
             )
         }
@@ -235,24 +257,46 @@ fun PantallaFormularioVehiculo(
             Button(
                 onClick = {
                     intentoGuardar = true
-                    viewModel.registrarNuevoVehiculo(
-                        nombrePropietario = nombrePropietario,
-                        placa = placa,
-                        tipoVehiculo = tipoVehiculo,
-                        usaEspecial = usaTarifaEspecial,
-                        nocheEsp = nocheEspecial.toDoubleOrNull(),
-                        diaEsp = diaEspecial.toDoubleOrNull(),
-                        vueltaEsp = vueltaEspecial.toDoubleOrNull(),
-                        clienteEmail = emailCliente
-                    )
+                    if (esEdicion && vehiculoId != null) {
+                        viewModel.actualizarVehiculo(
+                            vehiculoId = vehiculoId,
+                            nombrePropietario = nombrePropietario,
+                            placa = placa,
+                            tipoVehiculo = tipoVehiculo,
+                            usaEspecial = usaTarifaEspecial,
+                            nocheEsp = nocheEspecial.toDoubleOrNull(),
+                            diaEsp = diaEspecial.toDoubleOrNull(),
+                            vueltaEsp = vueltaEspecial.toDoubleOrNull(),
+                            clienteEmail = emailCliente
+                        )
+                    } else {
+                        viewModel.registrarNuevoVehiculo(
+                            nombrePropietario = nombrePropietario,
+                            placa = placa,
+                            tipoVehiculo = tipoVehiculo,
+                            usaEspecial = usaTarifaEspecial,
+                            nocheEsp = nocheEspecial.toDoubleOrNull(),
+                            diaEsp = diaEspecial.toDoubleOrNull(),
+                            vueltaEsp = vueltaEspecial.toDoubleOrNull(),
+                            clienteEmail = emailCliente
+                        )
+                    }
                 },
+                enabled = !estado.estaCargando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(stringResource(R.string.boton_registrar_vehiculo), fontWeight = FontWeight.Bold)
+                Text(
+                    text = stringResource(
+                        if (esEdicion) R.string.boton_guardar_cambios else R.string.boton_registrar_vehiculo
+                    ),
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estado.estaCargando)
 }

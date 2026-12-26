@@ -92,19 +92,7 @@ fun PantallaContabilidadLista(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            if (estado.estaCargando) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                Spacer(modifier = Modifier.height(8.dp))
-            }
-
-            if (estado.estaCargando && vehiculosVisibles.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (vehiculosVisibles.isEmpty()) {
+            if (vehiculosVisibles.isEmpty() && !estado.estaCargando) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -147,6 +135,8 @@ fun PantallaContabilidadLista(
             }
         }
     }
+
+    OverlayCargandoBloqueante(visible = estado.estaCargando)
 }
 
 @Composable
